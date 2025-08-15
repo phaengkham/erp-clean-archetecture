@@ -1,4 +1,4 @@
-export interface createDepartmentDTO {
+export interface CreateDepartmentDTO {
   name: string;
   code: string;
 }

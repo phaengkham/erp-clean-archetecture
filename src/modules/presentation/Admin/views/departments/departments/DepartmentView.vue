@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted, watch } from "vue";
+import { ref, reactive, onMounted, watch, computed } from "vue";
 import { columns } from "./column";
 import { departmentStore } from "../../../stores/departments/department.store";
 import type { DepartmentApiModel } from "@/modules/interfaces/departments/departments.interface";
-import type { DepartmentEntity } from "@/modules/domain/entities/departments/department.entity";
 import UiButton from "@/common/shared/components/button/UiButton.vue";
 import UiModal from "@/common/shared/components/Modal/UiModal.vue";
-import Table from "@/common/shared/components/table/Table.vue";
-import { dataDpm } from "@/modules/shared/utils/data.department";
+import Table, { type TablePaginationType } from "@/common/shared/components/table/Table.vue";
 import UiFormItem from "@/common/shared/components/Form/UiFormItem.vue";
 import UiForm from "@/common/shared/components/Form/UiForm.vue";
 import UiInput from "@/common/shared/components/Input/UiInput.vue";
@@ -18,12 +16,9 @@ import { useNotification } from "@/modules/shared/utils/useNotification";
 
 const search = ref<string>("");
 const { t } = useI18n();
-
+// Initialize the unit store
 const dpmStore = departmentStore();
-// departments data that will be displayed (from API or mock)
-const department = ref<DepartmentApiModel[]>([]);
-const useRealApi = ref<boolean>(true); // Toggle between mock and real API
-const { success } = useNotification();
+const { success, warning } = useNotification();
 // Form related
 const formRef = ref();
 const createModalVisible = ref<boolean>(false);
@@ -43,40 +38,26 @@ onMounted(async () => {
   await loadDpm();
 });
 
-watch(search, async (newValue) => {
-  if (!newValue) {
-    await loadDpm();
-  }
-});
+const tablePagination = computed(() => ({
+  current: dpmStore.pagination.page,
+  pageSize: dpmStore.pagination.limit,
+  total: dpmStore.pagination.total,
+  showSizeChanger: true,
+}));
 
 const loadDpm = async (): Promise<void> => {
-  if (useRealApi.value) {
-    try {
-      loading.value = true;
-      const result = await dpmStore.fetchDepartment({
-        page: dpmStore.pagination.page,
-        limit: dpmStore.pagination.limit,
-      });
-
-      department.value = result.data.map((dpm: DepartmentEntity) => {
-        return {
-          id: Number(dpm.getId()),
-          name: dpm.getName(),
-          code: dpm.getCode(),
-          createdAt: dpm.getCreatedAt(),
-          updatedAt: dpm.getUpdatedAt(),
-        };
-      });
-
-      console.log("Department data loaded:", department.value);
-    } catch (error) {
-      console.error("Failed to fetch department from API:", error);
-      department.value = [...dataDpm.value];
-    } finally {
-      loading.value = false;
-    }
-  } else {
-    department.value = [...dataDpm.value];
+  try {
+    loading.value = true;
+    dpmStore.fetchDepartment({
+      page: dpmStore.pagination.page,
+      limit: dpmStore.pagination.limit,
+      search: search.value,
+    });
+  } catch (error: unknown) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    warning(t("departments.error.title"), String(errorMessage));
+  } finally {
+    loading.value = false;
   }
 };
 
@@ -84,28 +65,14 @@ const loadDpm = async (): Promise<void> => {
 const handleSearch = async () => {
   try {
     loading.value = true;
-    const result = await dpmStore.fetchDepartment({
+    dpmStore.fetchDepartment({
       page: 1,
       limit: dpmStore.pagination.limit,
       search: search.value,
     });
-
-    department.value = result.data.map((department: DepartmentEntity) => ({
-      id: Number(department.getId()),
-      name: department.getName(),
-      code: department.getCode(),
-      createdAt: department.getCreatedAt(),
-      updatedAt: department.getUpdatedAt(),
-    }));
-
-    // Optional: Update pagination
-    dpmStore.setPagination({
-      page: 1,
-      limit: dpmStore.pagination.limit,
-      total: dpmStore.pagination.total,
-    });
-  } catch (error) {
-    console.error("Search failed:", error);
+  } catch (err: unknown) {
+    const errorMessage = err instanceof Error ? err.message : String(err);
+    warning(t("departments.error.title"), String(errorMessage));
   } finally {
     loading.value = false;
   }
@@ -143,8 +110,9 @@ const handleCreate = async (): Promise<void> => {
     createModalVisible.value = false;
     formModel.name = "";
     formModel.code = "";
-  } catch (error) {
-    console.error("Create form validation failed:", error);
+  } catch (error: unknown) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    warning(t("departments.error.title"), String(errorMessage));
   } finally {
     loading.value = false;
   }
@@ -167,8 +135,9 @@ const handleEdit = async (): Promise<void> => {
     }
 
     editModalVisible.value = false;
-  } catch (error) {
-    console.error("Edit form validation failed:", error);
+  } catch (error: unknown) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    warning(t("departments.error.title"), String(errorMessage));
   } finally {
     loading.value = false;
   }
@@ -184,29 +153,35 @@ const handleDelete = async (): Promise<void> => {
     await dpmStore.deleteDepartment(id);
     success(t("departments.notify.delete"));
     await loadDpm(); // Refresh the list
-  } catch (error) {
-    console.error("Delete failed:", error);
+  } catch (error: unknown) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    warning(t("departments.error.title"), String(errorMessage));
   }
 
   deleteModalVisible.value = false;
   loading.value = false;
 };
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const handleTableChange = async (pagination: any) => {
+
+const handleTableChange = async (pagination: TablePaginationType) => {
   dpmStore.setPagination({
-    page: pagination.current | 1,
-    limit: pagination.pageSize,
-    total: pagination.total,
+    page: pagination.current || 1,
+    limit: pagination.pageSize || 10,
+    total: pagination.total ?? 0,
   });
   await loadDpm();
 };
+watch(search, async (newValue) => {
+  if (newValue === "") {
+    await loadDpm();
+  }
+});
 </script>
 
 <template>
-  <div class="unit-list-container p-6">
+  <div class="list-container p-6">
     <div class="mb-6 gap-4">
       <h1 class="text-2xl font-semibold">
-        {{ t("departments.dpm.title") }}
+        {{ $t("departments.dpm.title") }}
       </h1>
       <div class="flex justify-between gap-20">
         <div class="w-[20rem]">
@@ -222,20 +197,25 @@ const handleTableChange = async (pagination: any) => {
           @click="showCreateModal"
           colorClass="flex items-center"
         >
-          {{ t("departments.dpm.add") }}
+          {{ $t("departments.dpm.add") }}
         </UiButton>
+      </div>
+      <div class="total-item mt-4 text-slate-700">
+        <a-tag color="red"
+          >{{
+            t("departments.dpm.total", {
+              count: dpmStore.pagination.total,
+            })
+          }}
+        </a-tag>
       </div>
     </div>
 
     <!--  Table -->
     <Table
       :columns="columns(t)"
-      :dataSource="department"
-      :pagination="{
-        current: dpmStore.pagination.page,
-        pageSize: dpmStore.pagination.limit,
-        total: dpmStore.pagination.total,
-      }"
+      :dataSource="dpmStore.departments"
+      :pagination="tablePagination"
       row-key="id"
       :loading="dpmStore.loading"
       @change="handleTableChange"
@@ -248,17 +228,15 @@ const handleTableChange = async (pagination: any) => {
             size="small"
             @click="showEditModal(record)"
             colorClass="flex items-center justify-center text-orange-400"
-          >
-          </UiButton>
+          />
           <UiButton
             type=""
             danger
             icon="ant-design:delete-outlined"
-            colorClass="flex items-center justify-center text-red-700"
             size="small"
             @click="showDeleteModal(record)"
-          >
-          </UiButton>
+            colorClass="flex items-center justify-center text-red-700"
+          />
         </div>
       </template>
     </Table>
@@ -317,7 +295,7 @@ const handleTableChange = async (pagination: any) => {
       :cancelText="t('button.cancel')"
       okType="primary"
     >
-      <p>{{ t("departments.alert.message") }}: "{{ selectedDpm?.name }}"?</p>
+      <p>{{ $t("departments.alert.message") }}: "{{ selectedDpm?.name }}"?</p>
       <p class="text-red-500">
         {{ t("departments.alert.remark") }}
       </p>
@@ -326,9 +304,14 @@ const handleTableChange = async (pagination: any) => {
 </template>
 
 <style scoped>
-.unit-list-container {
+@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+Lao&display=swap");
+.list-container {
   background-color: #fff;
   border-radius: 8px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+.total-item .ant-tag {
+  font-family: "Noto Sans Lao", sans-serif;
+  font-size: 14px;
 }
 </style>

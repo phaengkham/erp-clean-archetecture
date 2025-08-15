@@ -7,9 +7,7 @@ import BaseTopbar from "./BaseTopbar.vue";
 const toggle = ref<boolean>(true);
 
 const topbarStyle = computed(() => {
-  return toggle.value
-    ? "left-64 w-[calc(100%-16rem)]" // 16rem = 256px = sidebar width
-    : "left-0 w-full";
+  return toggle.value ? "left-64 w-[calc(100%-16rem)]" : "left-0 w-full";
 });
 </script>
 <template>
@@ -21,7 +19,7 @@ const topbarStyle = computed(() => {
         },
       }"
     ></a-config-provider>
-    <BaseSidebar :toggle />
+    <BaseSidebar :toggle="toggle" />
     <div
       class="flex flex-col w-full overflow-hidden transition-all"
       :class="{ 'md:ml-64': toggle }"

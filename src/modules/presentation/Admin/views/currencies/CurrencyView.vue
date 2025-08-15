@@ -1,139 +1,73 @@
 <script setup lang="ts">
-import { ref, onMounted, watch } from "vue";
-import { columns } from "./column";
+import { onMounted, watch, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import UiButton from "@/common/shared/components/button/UiButton.vue";
 import UiModal from "@/common/shared/components/Modal/UiModal.vue";
 import Table from "@/common/shared/components/table/Table.vue";
 import UiFormItem from "@/common/shared/components/Form/UiFormItem.vue";
 import UiForm from "@/common/shared/components/Form/UiForm.vue";
 import UiInput from "@/common/shared/components/Input/UiInput.vue";
-import { useI18n } from "vue-i18n";
 import InputSearch from "@/common/shared/components/Input/InputSearch.vue";
 import { currencyRules } from "./validation/currency.validate";
-import { useNotification } from "@/modules/shared/utils/useNotification";
-import { currencyStore, formState } from "../../stores/currency.store";
-import type { CurrencyEntity } from "@/modules/domain/entities/currency.entity";
-import type { CurrencyApiModel } from "@/modules/interfaces/currency.interface";
 import { CurrencyValidate } from "./validation/create.validate";
+import { useNotification } from "@/modules/shared/utils/useNotification";
+import { currencyStore } from "../../stores/currency.store";
+import { columns } from "./column";
+
 const { t } = useI18n();
-// Initialize the unit store
 const store = currencyStore();
-// currency data that will be displayed (from API or mock)
-const currencies = ref<CurrencyApiModel[]>([]);
 const notify = useNotification();
-// Form related
 const formRef = ref();
-const createModalVisible = ref<boolean>(false);
-const editModalVisible = ref<boolean>(false);
-const deleteModalVisible = ref<boolean>(false);
-const loading = ref<boolean>(false);
-const selectedCurrency = ref<CurrencyApiModel | null>(null);
-const search = ref<string>("");
 
-// Form model
-const formModel = store.currencyFormModel;
-
-// Load data on component mount
 onMounted(async () => {
-  await currenciesList();
+  await store.currenciesList();
 });
 
-const currenciesList = async (): Promise<void> => {
-  try {
-    loading.value = true;
-    const result = await store.fetchCurrencies({
-      page: store.pagination.page,
-      limit: store.pagination.limit,
-    });
-    currencies.value = result.data.map((currency: CurrencyEntity) => {
-      return {
-        id: currency.getId() ?? "",
-        name: currency.getName(),
-        code: currency.getCode(),
-        createdAt: currency.getCreatedAt(),
-        updatedAt: currency.getUpdatedAt(),
-      };
-    });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } catch (error: any) {
-    console.log(error);
-
-    // currencies.value = [...dat.value];
-  } finally {
-    loading.value = false;
+watch(
+  () => store.createModalVisible,
+  (visible) => {
+    if (!visible) {
+      store.resetFormState();
+      formRef.value?.resetFields();
+    }
   }
-};
+);
 
-//search
-const handleSearch = async () => {
-  try {
-    loading.value = true;
-    const result = await store.fetchCurrencies({
-      page: 1,
-      limit: store.pagination.limit,
-      search: search.value,
-    });
-
-    currencies.value = result.data.map((currency: CurrencyEntity) => ({
-      id: currency.getId() ?? "",
-      name: currency.getName(),
-      code: currency.getCode(),
-      createdAt: currency.getCreatedAt(),
-      updatedAt: currency.getUpdatedAt(),
-    }));
-
-    // Optional: Update pagination
-    store.setPagination({
-      page: 1,
-      limit: store.pagination.limit,
-      total: store.pagination.total,
-    });
-  } catch (error) {
-    console.error("Search failed:", error);
-  } finally {
-    loading.value = false;
+watch(
+  () => store.search,
+  async (newVal) => {
+    if (newVal === "") {
+      store.setPagination({
+        page: 1,
+        limit: store.pagination.limit,
+        total: store.pagination.total,
+      });
+      await store.currenciesList();
+    }
   }
+);
+
+type TablePaginationType = {
+  current?: number;
+  pageSize?: number;
+  total?: number;
 };
 
-// CRUD operations
-const showCreateModal = (): void => {
-  formModel.name = "";
-  formModel.code = "";
-  createModalVisible.value = true;
-};
-
-const showEditModal = (record: CurrencyApiModel): void => {
-  selectedCurrency.value = record;
-  formModel.name = record.name;
-  formModel.code = record.code || "";
-  editModalVisible.value = true;
-};
-
-const showDeleteModal = (record: CurrencyApiModel): void => {
-  selectedCurrency.value = record;
-  deleteModalVisible.value = true;
-};
-//add more
-
-//add
-const moreFunction = () => {
-  formState.value.addMore.push({
-    name: "",
-    code: "",
+const handleTableChange = async (pagination: TablePaginationType) => {
+  store.setPagination({
+    page: pagination.current || 1,
+    limit: pagination.pageSize || 10,
+    total: pagination.total ?? store.pagination.total,
   });
-};
-//romove
-const removeMore = (index: number) => {
-  formState.value.addMore.splice(index, 1);
+  await store.currenciesList();
 };
 
-//end
 const handleCreate = async (): Promise<void> => {
   try {
-    loading.value = true;
+    store.loading = true;
     await formRef.value.submitForm();
 
-    const input = formState.value.addMore
+    const input = store.formState.addMore
       .filter((item) => item.name && item.code)
       .map((item) => ({
         name: item.name,
@@ -142,106 +76,67 @@ const handleCreate = async (): Promise<void> => {
     await store.createCurrency(input);
 
     notify.success(t("currency.notify.created"));
-    await currenciesList();
-    createModalVisible.value = false;
-  } catch (error) {
-    console.log(error);
+    store.createModalVisible = false;
   } finally {
-    loading.value = false;
+    store.loading = false;
   }
 };
 
 const handleEdit = async (): Promise<void> => {
   try {
-    loading.value = true;
+    store.loading = true;
     await formRef.value.submitForm();
 
-    if (selectedCurrency.value) {
-      const id = selectedCurrency.value.id.toString();
+    if (store.selectedCurrency) {
+      const id = store.selectedCurrency.id.toString();
       await store.updateCurrency(id, {
         id,
-        name: formModel.name,
-        code: formModel.code,
+        name: store.currencyFormModel.name,
+        code: store.currencyFormModel.code,
       });
       notify.success(t("currency.notify.update"));
-      await currenciesList();
     }
-
-    editModalVisible.value = false;
-  } catch (error) {
-    console.error("Edit form validation failed:", error);
+    store.editModalVisible = false;
   } finally {
-    loading.value = false;
+    store.loading = false;
   }
 };
 
 const handleDelete = async (): Promise<void> => {
-  if (!selectedCurrency.value) return;
-
-  loading.value = true;
+  if (!store.selectedCurrency) return;
+  store.loading = true;
   try {
-    // Use API to delete
-    const id = selectedCurrency.value.id.toString();
+    const id = store.selectedCurrency.id.toString();
     await store.deleteCurrency(id);
     notify.success(t("currency.notify.delete"));
-    await currenciesList(); // Refresh the list
-  } catch (error) {
-    console.error("Delete failed:", error);
+  } finally {
+    store.deleteModalVisible = false;
+    store.loading = false;
   }
-
-  deleteModalVisible.value = false;
-  loading.value = false;
 };
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const handleTableChange = async (pagination: any) => {
-  store.setPagination({
-    page: pagination.current || 1,
-    limit: pagination.pageSize || 10,
-    total: pagination.total,
-  });
-  await currenciesList();
-};
-watch(createModalVisible, (visible) => {
-  if (!visible) {
-    formState.value = {
-      addMore: [
-        {
-          code: "",
-          name: "",
-        },
-      ],
-    };
-    formRef.value?.resetFields();
-  }
-});
-watch(search, async (newVal) => {
-  if (newVal === "") {
-    await currenciesList();
-  }
-});
 </script>
 
 <template>
   <div class="unit-list-container p-6">
     <div class="mb-4 gap-4">
       <h1 class="text-2xl font-semibold">
-        {{ t("currency.title") }}
+        {{ $t("currency.title") }}
       </h1>
       <div class="flex justify-between gap-20">
         <div class="w-[20rem]">
           <InputSearch
-            v-model:value="search"
-            @keyup.enter="handleSearch"
+            v-model:value="store.search"
+            @keyup.enter="store.handleSearch"
             :placeholder="t('currency.placeholder.search')"
           />
         </div>
         <UiButton
           type="primary"
           icon="ant-design:plus-outlined"
-          @click="showCreateModal"
+          @click="store.showCreateModal"
           colorClass="flex items-center"
         >
-          {{ t("currency.add") }}
+          {{ $t("currency.add") }}
         </UiButton>
       </div>
       <div class="total-item mt-4 text-slate-700">
@@ -255,11 +150,13 @@ watch(search, async (newVal) => {
     <!--  Table -->
     <Table
       :columns="columns(t)"
-      :dataSource="currencies"
+      :dataSource="store.currencies"
       :pagination="{
         current: store.pagination.page,
         pageSize: store.pagination.limit,
         total: store.pagination.total,
+        showSizeChanger: true,
+        pageSizeOptions: ['10', '20', '50', '100'],
       }"
       row-key="id"
       :loading="store.loading"
@@ -271,19 +168,17 @@ watch(search, async (newVal) => {
             type=""
             icon="ant-design:edit-outlined"
             size="small"
-            @click="showEditModal(record)"
+            @click="store.showEditModal(record)"
             colorClass="flex items-center justify-center text-orange-400"
-          >
-          </UiButton>
+          />
           <UiButton
             type=""
             danger
             icon="ant-design:delete-outlined"
             colorClass="flex items-center justify-center text-red-700"
             size="small"
-            @click="showDeleteModal(record)"
-          >
-          </UiButton>
+            @click="store.showDeleteModal(record)"
+          />
         </div>
       </template>
     </Table>
@@ -291,16 +186,16 @@ watch(search, async (newVal) => {
     <!-- Create Modal -->
     <UiModal
       :title="t('currency.header_form.add')"
-      :visible="createModalVisible"
-      :confirm-loading="loading"
-      @update:visible="createModalVisible = $event"
+      :visible="store.createModalVisible"
+      :confirm-loading="store.loading"
+      @update:visible="store.createModalVisible = $event"
       @ok="handleCreate"
-      @cancel="createModalVisible = false"
+      @cancel="store.createModalVisible = false"
       :okText="t('button.save')"
       :cancelText="t('button.cancel')"
     >
-      <UiForm ref="formRef" :model="formState" :rules="CurrencyValidate(t)">
-        <div class="group" v-for="(input, index) in formState.addMore" :key="index">
+      <UiForm ref="formRef" :model="store.formState" :rules="CurrencyValidate(t)">
+        <div class="group" v-for="(input, index) in store.formState.addMore" :key="index">
           <p v-if="index !== 0" class="text-slate-600 text-sm">
             {{ t("currency.header_form.add") }} {{ index }}
           </p>
@@ -325,7 +220,7 @@ watch(search, async (newVal) => {
             <UiButton
               size="small"
               icon="ant-design:plus-outlined"
-              @click="moreFunction"
+              @click="store.moreFunction"
               colorClass="flex items-center"
             />
             <UiButton
@@ -333,7 +228,7 @@ watch(search, async (newVal) => {
               size="small"
               icon="ant-design:minus-outlined"
               :disabled="index === 0"
-              @click="removeMore(index)"
+              @click="store.removeMore(index)"
               colorClass="flex items-center"
             />
           </div>
@@ -344,20 +239,26 @@ watch(search, async (newVal) => {
     <!-- Edit Modal -->
     <UiModal
       :title="t('currency.header_form.edit')"
-      :visible="editModalVisible"
-      :confirm-loading="loading"
-      @update:visible="editModalVisible = $event"
+      :visible="store.editModalVisible"
+      :confirm-loading="store.loading"
+      @update:visible="store.editModalVisible = $event"
       @ok="handleEdit"
-      @cancel="editModalVisible = false"
+      @cancel="store.editModalVisible = false"
       :okText="t('button.edit')"
       :cancelText="t('button.cancel')"
     >
-      <UiForm ref="formRef" :model="formModel" :rules="currencyRules(t)">
+      <UiForm ref="formRef" :model="store.currencyFormModel" :rules="currencyRules(t)">
         <UiFormItem :label="t('currency.field.code')" name="code" required>
-          <UiInput v-model="formModel.code" :placeholder="t('currency.placeholder.code')" />
+          <UiInput
+            v-model="store.currencyFormModel.code"
+            :placeholder="t('currency.placeholder.code')"
+          />
         </UiFormItem>
         <UiFormItem :label="t('currency.field.name')" name="name" required>
-          <UiInput v-model="formModel.name" :placeholder="t('currency.placeholder.name')" />
+          <UiInput
+            v-model="store.currencyFormModel.name"
+            :placeholder="t('currency.placeholder.name')"
+          />
         </UiFormItem>
       </UiForm>
     </UiModal>
@@ -365,16 +266,16 @@ watch(search, async (newVal) => {
     <!-- Delete Confirmation Modal -->
     <UiModal
       :title="t('currency.alert.confirm')"
-      :visible="deleteModalVisible"
-      :confirm-loading="loading"
-      @update:visible="deleteModalVisible = $event"
+      :visible="store.deleteModalVisible"
+      :confirm-loading="store.loading"
+      @update:visible="store.deleteModalVisible = $event"
       @ok="handleDelete"
-      @cancel="deleteModalVisible = false"
+      @cancel="store.deleteModalVisible = false"
       :okText="t('button.ok')"
       :cancelText="t('button.cancel')"
       okType="primary"
     >
-      <p>{{ t("currency.alert.message") }}: "{{ selectedCurrency?.name }}"?</p>
+      <p>{{ $t("currency.alert.message") }}: "{{ store.selectedCurrency?.name }}"?</p>
       <p class="text-red-500">
         {{ t("currency.alert.remark") }}
       </p>

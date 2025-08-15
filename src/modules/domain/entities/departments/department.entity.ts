@@ -1,3 +1,5 @@
+import { formatDate } from "@/modules/shared/formatdate";
+
 export class DepartmentEntity {
   private id: string;
   private name: string;
@@ -12,14 +14,14 @@ export class DepartmentEntity {
     code: string,
     createdAt: string,
     updatedAt: string,
-    deletedAt: string | null = null,
+    deletedAt: string | null = null
   ) {
     this.id = id;
     this.name = name;
     this.code = code;
-    this.createdAt = createdAt;
-    this.updatedAt = updatedAt;
-    this.deletedAt = deletedAt;
+    this.createdAt = formatDate(createdAt);
+    this.updatedAt = formatDate(updatedAt);
+    this.deletedAt = deletedAt !== null ? formatDate(deletedAt) : null;
   }
 
   public getId(): string {
@@ -65,7 +67,7 @@ export class DepartmentEntity {
   }
 
   public static create(id: string, name: string, code: string): DepartmentEntity {
-    const now = new Date().toString()
-    return new DepartmentEntity(id, name, code, now, now)
+    const now = new Date().toString();
+    return new DepartmentEntity(id, name, code, now, now);
   }
 }

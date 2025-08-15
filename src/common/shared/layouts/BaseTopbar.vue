@@ -88,7 +88,7 @@ watch(locale, updateCurrentLang);
       </div>
       <div class="profile flex gap-0 items-center">
         <img src="/public/Profile-PNG-File.png" width="35" height="35" alt="" srcset="" />
-        <span class="text-[12px]">DEV ERP</span>
+        <span class="text-[12px]">PHAENGKHAM</span>
       </div>
     </div>
   </header>

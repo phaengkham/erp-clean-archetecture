@@ -1,48 +1,57 @@
-import type { createDepartmentDTO, UpdateDepartmentDTO } from "@/modules/application/dtos/departments/department.dto";
+import { defineStore } from "pinia";
+import { ref } from "vue";
+import type { Ref } from "vue";
+import type { PaginationParams } from "@/modules/shared/pagination";
+import { ApiDepartmentRepository } from "@/modules/infrastructure/departments/api-department.repository";
 import { DepartmentServiceImpl } from "@/modules/application/services/departments/department.service";
 import { DepartmentEntity } from "@/modules/domain/entities/departments/department.entity";
-import { ApiDepartmentRepository } from "@/modules/infrastructure/departments/api-department.repository";
-import type { PaginationParams } from "@/modules/shared/pagination";
-import { defineStore } from "pinia";
-import { ref, type Ref } from "vue";
+import type {
+  CreateDepartmentDTO,
+  UpdateDepartmentDTO,
+} from "@/modules/application/dtos/departments/department.dto";
 
-
+// Create the department service instance
 const createDepartmentService = () => {
   const departmentRepository = new ApiDepartmentRepository();
   return new DepartmentServiceImpl(departmentRepository);
-}
-export const departmentStore = defineStore("department", () => {
-  const DepartmentService = createDepartmentService();
+};
 
+export const departmentStore = defineStore("department", () => {
+  const departmentService = createDepartmentService();
+
+  // State
   const departments: Ref<DepartmentEntity[]> = ref([]);
-  const currenttDpm: Ref<DepartmentEntity | null> = ref(null);
+  const currentDpm: Ref<DepartmentEntity | null> = ref(null);
   const loading = ref(false);
-  const error: Ref<Error | null> = ref(null)
+  const error: Ref<Error | null> = ref(null);
   const pagination = ref({
     page: 1,
     limit: 10,
     total: 0,
-    totalPage: 0,
+    totalPages: 0,
   });
 
-  const setPagination = (newPagination: { page: number; limit: number,total:number }) => {
-    pagination.value.page = newPagination.page;
-    pagination.value.limit = newPagination.limit;
+  const setPagination = (newPagination: { page: number; limit: number; total: number }) => {
+    pagination.value.page = newPagination.page || 1;
+    pagination.value.limit = newPagination.limit || 10;
     pagination.value.total = newPagination.total;
   };
 
-  const createDepartment = async (data: createDepartmentDTO) => {
+  // Getters
+  // Actions
+  const createDepartment = async (data: CreateDepartmentDTO) => {
     loading.value = true;
     error.value = null;
 
     try {
-      const dpm = await DepartmentService.createDepartment(data);
+      const dpm = await departmentService.createDepartment(data);
       departments.value = [dpm, ...departments.value];
       return dpm;
     } catch (err) {
       error.value = err as Error;
+      throw err;
     } finally {
-      loading.value = false
+      loading.value = false;
     }
   };
 
@@ -52,19 +61,16 @@ export const departmentStore = defineStore("department", () => {
   ) => {
     loading.value = true;
     error.value = null;
+
     try {
-      const result = await DepartmentService.getAllDepartments(
-        params,
-        includeDeleted,
-      );
+      const result = await departmentService.getAllDepartments(params, includeDeleted);
       departments.value = result.data;
       pagination.value = {
         page: result.page,
         limit: result.limit,
         total: result.total,
-        totalPage: result.totalPages,
+        totalPages: result.totalPages,
       };
-      return result;
     } catch (err) {
       error.value = err as Error;
       throw err;
@@ -78,8 +84,8 @@ export const departmentStore = defineStore("department", () => {
     error.value = null;
 
     try {
-      const result = await DepartmentService.getDepartmentById(id);
-      currenttDpm.value = result;
+      const result = await departmentService.getDepartmentById(id);
+      currentDpm.value = result;
       return result;
     } catch (err) {
       error.value = err as Error;
@@ -94,17 +100,21 @@ export const departmentStore = defineStore("department", () => {
     error.value = null;
 
     try {
-      const updatedDpm = await DepartmentService.updateDepartment(id, data);
-      const index = departments.value.findIndex((u) => u.getId() == id);
+      const updatedDpm = await departmentService.updateDepartment(id, data);
+
+      const index = departments.value.findIndex((u) => u.getId() === id);
       if (index !== -1) {
         departments.value[index] = updatedDpm;
       }
-      if (currenttDpm.value?.getId() === id) {
-        currenttDpm.value = updatedDpm;
+
+      if (currentDpm.value?.getId() === id) {
+        currentDpm.value = updatedDpm;
       }
+
+      return updatedDpm;
     } catch (err) {
       error.value = err as Error;
-      return null;
+      throw err;
     } finally {
       loading.value = false;
     }
@@ -115,7 +125,8 @@ export const departmentStore = defineStore("department", () => {
     error.value = null;
 
     try {
-      const result = await DepartmentService.deleteDepartment(id);
+      const result = await departmentService.deleteDepartment(id);
+
       const index = departments.value.findIndex((u) => u.getId() === id);
       if (index !== -1) {
         const dpm = departments.value[index];
@@ -128,15 +139,17 @@ export const departmentStore = defineStore("department", () => {
           new Date().toISOString()
         );
       }
+
       return result;
     } catch (err) {
-      error.value = err as Error
+      error.value = err as Error;
+      throw err;
     } finally {
       loading.value = false;
     }
   };
 
-  const serchDepartmentByName = async (
+  const searchDepartmentByName = async (
     name: string,
     params: PaginationParams = { page: 1, limit: 10 }
   ) => {
@@ -144,38 +157,42 @@ export const departmentStore = defineStore("department", () => {
     error.value = null;
 
     try {
-      const result = await DepartmentService.getAllDepartments({
+      const result = await departmentService.getAllDepartments({
         ...params,
         search: name,
       });
+
       departments.value = result.data;
       pagination.value = {
         page: result.page,
         limit: result.limit,
         total: result.total,
-        totalPage: result.totalPages,
-      }
+        totalPages: result.totalPages,
+      };
+
+      return result;
     } catch (err) {
       error.value = err as Error;
+      throw err;
     } finally {
       loading.value = false;
     }
   };
 
   return {
+    // State
     departments,
-    currenttDpm,
+    currentDpm,
     loading,
     error,
     pagination,
     setPagination,
-
+    // Actions
     createDepartment,
-    fetchDepartmentById,
     fetchDepartment,
+    fetchDepartmentById,
     updateDepartment,
     deleteDepartment,
-    serchDepartmentByName
-  }
-
-})
+    searchDepartmentByName,
+  };
+});

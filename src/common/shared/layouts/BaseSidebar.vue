@@ -27,22 +27,24 @@ onMounted(() => {
 </script>
 <template>
   <nav
-    class="fixed top-0 left-0 z-50 w-0 h-full overflow-hidden overflow-y-auto transition-all bg-white whitespace-nowrap"
-    :class="{ 'w-[256px] border': toggle }"
+    class="fixed top-0 left-0 z-50 h-full overflow-hidden overflow-y-auto transition-all bg-white whitespace-nowrap border-r"
+    :class="{ 'w-[256px]': toggle, 'w-20': !toggle }"
   >
-    <div class="flex flex-row items-center gap-2 mt-4 ml-4">
+    <div class="flex items-center gap-2 mt-4 ml-4">
       <img
-        src="/src/common/shared/assets/images/logo-Hal-ERP.png"
+        src="/src/common/shared/assets/images/vueLogo.png"
         alt="logo"
         class="w-16 h-16 rounded-full"
+        :class="toggle ? 'w-16 h-16' : 'w-10 h-10'"
       />
-      <span class="text-2xl font-sans">HAL ERP <br />System</span>
+      <span class="text-2xl font-sans">Clean<br />Architecture</span>
     </div>
     <div class="mt-4">
       <a-menu
         v-model:openKeys="openKeys"
         v-model:selectedKeys="selectedKeys"
         mode="inline"
+        :inline-collapsed="!toggle"
         :items="menuItems"
         @click="handleClick"
       />

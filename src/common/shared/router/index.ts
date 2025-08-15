@@ -7,6 +7,8 @@ import { authRoutes } from "@/modules/presentation/Admin/router/loginRoutes";
 import { authGuard } from "@/modules/presentation/Admin/router/guards/auth.guard";
 import { currencyRoutes } from "@/modules/presentation/Admin/router/currencies.routers";
 import { documentTyepRountes } from "@/modules/presentation/Admin/router/documentTypeRoutes";
+import { positionRoutes } from "@/modules/presentation/Admin/router/positionRoutes";
+import { banksRountes } from "@/modules/presentation/Admin/router/bankRoutes";
 
 const routes: RouteRecordRaw[] = [
   {
@@ -18,6 +20,8 @@ const routes: RouteRecordRaw[] = [
       ...currencyRoutes,
       ...documentTyepRountes,
       ...userRoutes,
+      ...positionRoutes,
+      ...banksRountes,
     ],
   },
   ...authRoutes,

@@ -1,16 +1,12 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { defineStore } from "pinia";
 import { reactive, ref } from "vue";
-import type { Ref } from "vue";
-import type { PaginationParams } from "@/modules/shared/pagination";
+import { CurrencyEntity } from "@/modules/domain/entities/currency.entity";
 import { ApiCurrencyRepository } from "@/modules/infrastructure/api-currency.repository";
 import { CurrencyServiceImpl } from "@/modules/application/services/currency.service";
-import { CurrencyEntity } from "@/modules/domain/entities/currency.entity";
 import type { CreateCurrencyDTO, UpdateCurrencyDTO } from "@/modules/application/dtos/currency.dto";
-import { useNotification } from "@/modules/shared/utils/useNotification";
+import type { CurrencyApiModel } from "@/modules/interfaces/currency.interface";
 
-const notification = useNotification();
-const currencyFormModel = reactive({
+export const currencyFormModel = reactive({
   name: "",
   code: "",
 });
@@ -22,6 +18,7 @@ export const formState = ref({
     },
   ],
 });
+
 const currencyService = () => {
   const currencyRepo = new ApiCurrencyRepository();
   return new CurrencyServiceImpl(currencyRepo);
@@ -31,10 +28,15 @@ export const currencyStore = defineStore("currency-store", () => {
   const currenciesService = currencyService();
 
   // State
-  const currencies: Ref<CurrencyEntity[]> = ref([]);
-  const currentCurrency: Ref<CurrencyEntity | null> = ref(null);
+  const currencies = ref<CurrencyApiModel[]>([]);
+  const currentCurrency = ref<CurrencyApiModel | null>(null);
   const loading = ref(false);
-  const error: Ref<Error | null> = ref(null);
+  const error = ref<Error | null>(null);
+  const createModalVisible = ref(false);
+  const editModalVisible = ref(false);
+  const deleteModalVisible = ref(false);
+  const selectedCurrency = ref<CurrencyApiModel | null>(null);
+  const search = ref("");
   const pagination = ref({
     page: 1,
     limit: 10,
@@ -42,67 +44,53 @@ export const currencyStore = defineStore("currency-store", () => {
     totalPages: 0,
   });
 
+  // Actions
   const setPagination = (newPagination: { page: number; limit: number; total: number }) => {
     pagination.value.page = newPagination.page || 1;
     pagination.value.limit = newPagination.limit || 10;
     pagination.value.total = newPagination.total;
   };
 
-  // Actions
-  const createCurrency = async (input: CreateCurrencyDTO[]) => {
+  const currenciesList = async () => {
     loading.value = true;
-    error.value = null;
-
     try {
-      const res = await currenciesService.create(input);
-      const resArray = Array.isArray(res) ? res : [res];
-      currencies.value = [...resArray, ...currencies.value];
-      return resArray;
-    } catch (error: any) {
-      error.value = error.response.data.message as Error;
-      notification.error(error.value?.message || "An unexpected error occurred");
-      throw error;
-    } finally {
-      loading.value = false;
-    }
-  };
-
-  const fetchCurrencies = async (
-    params: PaginationParams = { page: 1, limit: 10 },
-    includeDeleted = false
-  ) => {
-    loading.value = true;
-    error.value = null;
-
-    try {
-      const result = await currenciesService.getAll(params, includeDeleted);
-      currencies.value = result.data;
+      const result = await currenciesService.getAll({
+        page: pagination.value.page,
+        limit: pagination.value.limit,
+        search: search.value, // Always respect the current search string!
+      });
+      currencies.value = result.data.map((currency: CurrencyEntity) => ({
+        id: currency.getId() ?? "",
+        name: currency.getName(),
+        code: currency.getCode(),
+        createdAt: currency.getCreatedAt(),
+        updatedAt: currency.getUpdatedAt(),
+      }));
       pagination.value = {
         page: result.page,
         limit: result.limit,
         total: result.total,
         totalPages: result.totalPages,
       };
-      return result;
-    } catch (err) {
-      error.value = err as Error;
-      throw err;
     } finally {
       loading.value = false;
     }
   };
 
-  const fetchCurrentById = async (id: string) => {
-    loading.value = true;
-    error.value = null;
+  const handleSearch = async () => {
+    setPagination({
+      page: 1,
+      limit: pagination.value.limit,
+      total: pagination.value.total,
+    });
+    await currenciesList();
+  };
 
+  const createCurrency = async (input: CreateCurrencyDTO[]) => {
+    loading.value = true;
     try {
-      const result = await currenciesService.getOne(id);
-      currentCurrency.value = result;
-      return result;
-    } catch (err) {
-      error.value = err as Error;
-      return null;
+      await currenciesService.create(input);
+      await currenciesList();
     } finally {
       loading.value = false;
     }
@@ -110,24 +98,9 @@ export const currencyStore = defineStore("currency-store", () => {
 
   const updateCurrency = async (id: string, input: UpdateCurrencyDTO) => {
     loading.value = true;
-    error.value = null;
-
     try {
-      const res = await currenciesService.update(id, input);
-
-      const index = currencies.value.findIndex((u) => u.getId() === id);
-      if (index !== -1) {
-        currencies.value[index] = res;
-      }
-
-      if (currentCurrency.value?.getId() === id) {
-        currentCurrency.value = res;
-      }
-
-      return res;
-    } catch (err) {
-      error.value = err as Error;
-      throw err;
+      await currenciesService.update(id, input);
+      await currenciesList();
     } finally {
       loading.value = false;
     }
@@ -135,75 +108,84 @@ export const currencyStore = defineStore("currency-store", () => {
 
   const deleteCurrency = async (id: string) => {
     loading.value = true;
-    error.value = null;
-
     try {
-      const result = await currenciesService.delete(id);
-
-      const index = currencies.value.findIndex((u) => u.getId() === id);
-      if (index !== -1) {
-        const currency = currencies.value[index];
-        currencies.value[index] = new CurrencyEntity(
-          currency.getId(),
-          currency.getName(),
-          currency.getCode(),
-          currency.getCreatedAt(),
-          new Date().toISOString(),
-          new Date().toISOString()
-        );
-      }
-
-      return result;
-    } catch (err) {
-      error.value = err as Error;
-      throw err;
+      await currenciesService.delete(id);
+      await currenciesList();
     } finally {
       loading.value = false;
     }
   };
 
-  const searchByName = async (params: PaginationParams = { page: 1, limit: 10 }) => {
-    loading.value = true;
-    error.value = null;
+  const showCreateModal = () => {
+    formState.value = {
+      addMore: [
+        {
+          code: "",
+          name: "",
+        },
+      ],
+    };
+    createModalVisible.value = true;
+  };
 
-    try {
-      const result = await currenciesService.getAll({
-        ...params,
-        search: params.search,
-      });
+  const showEditModal = (record: CurrencyApiModel) => {
+    selectedCurrency.value = record;
+    currencyFormModel.name = record.name;
+    currencyFormModel.code = record.code || "";
+    editModalVisible.value = true;
+  };
 
-      currencies.value = result.data;
-      pagination.value = {
-        page: result.page,
-        limit: result.limit,
-        total: result.total,
-        totalPages: result.totalPages,
-      };
+  const showDeleteModal = (record: CurrencyApiModel) => {
+    selectedCurrency.value = record;
+    deleteModalVisible.value = true;
+  };
 
-      return result;
-    } catch (err) {
-      error.value = err as Error;
-      throw err;
-    } finally {
-      loading.value = false;
-    }
+  const moreFunction = () => {
+    formState.value.addMore.push({ name: "", code: "" });
+  };
+
+  const removeMore = (index: number) => {
+    formState.value.addMore.splice(index, 1);
+  };
+
+  const resetFormState = () => {
+    formState.value = {
+      addMore: [
+        {
+          code: "",
+          name: "",
+        },
+      ],
+    };
   };
 
   return {
     // State
     currencyFormModel,
+    formState,
     currencies,
     currentCurrency,
     loading,
     error,
     pagination,
-    setPagination,
+    createModalVisible,
+    editModalVisible,
+    deleteModalVisible,
+    selectedCurrency,
+    search,
+
     // Actions
+    setPagination,
+    currenciesList,
+    handleSearch,
     createCurrency,
-    fetchCurrencies,
-    fetchCurrentById,
     updateCurrency,
     deleteCurrency,
-    searchByName,
+    showCreateModal,
+    showEditModal,
+    showDeleteModal,
+    moreFunction,
+    removeMore,
+    resetFormState,
   };
 });

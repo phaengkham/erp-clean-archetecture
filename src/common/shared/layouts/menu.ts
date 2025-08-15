@@ -61,6 +61,28 @@ export const menuItems = computed<ItemType[]>(() => [
               ]),
           },
           {
+            key: "positions.index",
+            label: t("menu-sidebar.position"),
+            icon: () =>
+              h("dev", {}, [
+                h(Icon, {
+                  icon: "ic:round-person-pin",
+                  class: "text-base",
+                }),
+              ]),
+          },
+          {
+            key: "banks.index",
+            label: t("menu-sidebar.banks"),
+            icon: () =>
+              h("dev", {}, [
+                h(Icon, {
+                  icon: "ic:baseline-account-balance",
+                  class: "text-base",
+                }),
+              ]),
+          },
+          {
             key: "document-types",
             label: t("menu-sidebar.document_type"),
             icon: () =>
